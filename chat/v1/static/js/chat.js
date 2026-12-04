@@ -59,12 +59,12 @@ function handleIncomingMessage(event) {
 
     // 메시지가 비어있지 않은 경우에만 li 요소 생성
     if (data.msg && data.msg.trim()) {
-        const { msg, quote_id } = data;
-        createMessageElement(msg, quote_id);
+        const { msg, quote_id, known } = data;
+        createMessageElement(msg, quote_id, known);
     }
 }
 
-function createMessageElement(message, quoteId) {
+function createMessageElement(message, quoteId, known) {
     const li = document.createElement('li');
     const pastelColor = generatePastelColor();
     li.style.backgroundColor = pastelColor;
@@ -73,7 +73,7 @@ function createMessageElement(message, quoteId) {
     const messageContainer = document.createElement('div');
     messageContainer.className = 'message-container';
     messageContainer.innerHTML = `${message.replace(/\n/g, '<br>')}`;
-    decorateEnglishLine(messageContainer); // 영문 명언 줄 내용어만 클릭 대상으로
+    decorateEnglishLine(messageContainer, known); // 영문 명언 줄 내용어만 클릭 대상으로
 
     const buttonContainer = document.createElement('div');
     buttonContainer.className = 'button-container';
@@ -263,8 +263,10 @@ const WORD_STOP = new Set(("a an the this that these those my your his her its o
 "unless since than that whether either neither not no yes on off up down in out").split(" "));
 const wordCache = {}; // 조회 결과 메모리 캐시
 
-function decorateEnglishLine(container) {
+function decorateEnglishLine(container, known) {
     // 첫 <br> 이전(영문 명언 줄)의 내용어만 span.w로 감싸기. 번역·저자는 제외
+    // known(DB에 뜻 있음)에만 has-def로 살짝 굵게 힌트
+    const knownSet = known && known.length ? new Set(known.map((w) => String(w).toLowerCase())) : null;
     for (const node of Array.from(container.childNodes)) {
         if (node.nodeName === 'BR') break;
         if (node.nodeType !== 3) continue;
@@ -281,7 +283,7 @@ function decorateEnglishLine(container) {
                 frag.appendChild(document.createTextNode(m[0]));
             } else {
                 const s = document.createElement('span');
-                s.className = 'w';
+                s.className = 'w' + (knownSet && knownSet.has(w) ? ' has-def' : '');
                 s.dataset.w = w;
                 s.textContent = m[0];
                 frag.appendChild(s);
@@ -322,7 +324,7 @@ async function showWordPopup(word, anchor) {
     if (!d.meaning_ko && !d.def_en) p.querySelector('.wp-empty').textContent = '뜻을 찾지 못했습니다.';
     p.style.display = 'block';
     clearTimeout(p._t);
-    p._t = setTimeout(() => { p.style.display = 'none'; }, 10000);
+    p._t = setTimeout(() => { p.style.display = 'none'; }, 30000);
 }
 
 function speakWord(word) {

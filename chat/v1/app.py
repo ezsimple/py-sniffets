@@ -1,4 +1,5 @@
 import json
+import re
 import uuid
 import httpx
 from fastapi import FastAPI, APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, Query
@@ -182,6 +183,7 @@ async def get(request: Request, user_id: str = Cookie(None)):
     readme_content = get_readme_content(current_dir)
     timestamp = datetime.now().timestamp()  # 현재 시간을 타임스탬프로 변환
     response = templates.TemplateResponse(request, "chat.html", {"timestamp": timestamp, "WS_SERVER": WS_SERVER, "readme_content": readme_content})
+    response.headers["Cache-Control"] = "no-store"  # HTML 캐시되면 ?_= URL도 낡음 → CSS 갱신 안 보임
 
     if user_id is None:
         user_id = str(uuid.uuid4())
@@ -268,11 +270,21 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str = Query(None)):
                     continue
 
                 translated_quote = await translate_quote(quote_data[0])
+                try:  # 뜻 있는 단어만 굵게 힌트 (DB 적중분만 known으로 전달)
+                    cand = {w.lower() for w in re.findall(r"[A-Za-z]+", quote_content or "")}
+                    known = []
+                    if cand:
+                        with SessionLocal() as s:
+                            rows = s.query(MinoWord.word).filter(MinoWord.word.in_(cand), MinoWord.level != 0).all()
+                            known = [r[0] for r in rows]
+                except Exception:
+                    known = []
                 quote_message_data = {
                     'id': 'server', # from
                     'user_id': f'{user_id}', # to
                     'quote_id': f'{quote_id}',
                     'msg': f"명언: {quote_content}\n번역: {translated_quote}\n\n- {quote_author} -",
+                    'known': known,
                     'like_count': f'{quote_like_count}',
                     'read': True
                 }

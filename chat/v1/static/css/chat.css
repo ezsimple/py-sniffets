@@ -96,9 +96,10 @@ li {
     transition: opacity 0.5s ease; /* 부드럽게 나타나고 사라짐 */
 }
 
-/* 단어 밑줄 없음 (가독성 우선, 클릭 가능 표시는 커서로) */
+/* 클릭 가능 표시는 커서 + has-def 옅은 밑줄로 (가독성 우선) */
 .message-container { touch-action: manipulation; } /* 모바일 더블탭 확대·지연 방지 */
 .message-container span.w { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* 탭이 시스템 선택·구글 오버레이로 안 넘어가게 */
+.message-container span.w.has-def { text-decoration: underline; text-decoration-color: rgba(0,0,0,0.22); text-decoration-thickness: 1px; text-underline-offset: 3px; } /* 뜻 있는 단어만 아주 옅은 밑줄 힌트 (웨이트 방식 폐기) */
 #word-popup {
     position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
     width: calc(100% - 20px); max-width: 700px;

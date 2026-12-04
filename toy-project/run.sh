@@ -7,5 +7,7 @@ export APPLICATION_MODE=PRODUCTION
 PATH=.:$PATH:/home/ubuntu/.pyenv/shims
 
 [[ -f master.pid ]] && kill -9 `cat master.pid`
-# --touch-reload를 이용하여 static 파일변경시 바로 반영
-nohup uwsgi --ini uwsgi-toy-project.ini --touch-reload $(pwd) &
+rm -f /tmp/toy-project.sock
+# ini 절대경로 사용(상대경로면 reload 시 realpath 실패로 워커 전멸→502)
+# touch-reload는 ini 안의 uwsgi.reload 파일로만 감시. 디렉토리 감시 금지(git checkout만으로 reload 유발)
+nohup uwsgi --ini /home/ubuntu/py-sniffets/toy-project/uwsgi-toy-project.ini &

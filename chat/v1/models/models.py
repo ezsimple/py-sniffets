@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Text, Integer, DateTime, func, Sequence, Index, UniqueConstraint, String, ForeignKey, cast
+from sqlalchemy import Column, Text, Integer, SmallInteger, DateTime, func, Sequence, Index, UniqueConstraint, String, ForeignKey, cast
 from sqlalchemy.ext.declarative import declarative_base
 
 Base = declarative_base()
@@ -73,3 +73,19 @@ class MinoTransCache(Base):
     q = Column(Text, nullable=False)  # 영문 원문
     q_ko = Column(Text, nullable=False)  # 한글 번역
     reg_date = Column(DateTime, server_default=func.now())  # 저장일시
+
+
+'''
+단어 사전: 런타임 외부 호출 대신 DB 고정 (MinoTransCache 패턴의 단어 레벨 확장).
+조회 키=단어 자체, 별도 매핑 테이블 없음.
+'''
+class MinoWord(Base):
+    __tablename__ = 'MinoWord'
+
+    word = Column(String(length=64), primary_key=True, nullable=False)  # 소문자 정규화
+    level = Column(SmallInteger, nullable=False, server_default='0')  # 0=제외, 1=기본, 2=심화
+    phonetic = Column(String(length=128))  # 발음기호
+    audio_url = Column(Text)  # 파일이 아닌 URL만
+    def_en = Column(Text)  # 영문 정의 1줄
+    meaning_ko = Column(Text)  # 한글 뜻
+    reg_date = Column(DateTime, server_default=func.now())

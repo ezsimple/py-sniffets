@@ -73,6 +73,7 @@ function createMessageElement(message, quoteId) {
     const messageContainer = document.createElement('div');
     messageContainer.className = 'message-container';
     messageContainer.innerHTML = `${message.replace(/\n/g, '<br>')}`;
+    decorateEnglishLine(messageContainer); // 영문 명언 줄 내용어만 클릭 대상으로
 
     const buttonContainer = document.createElement('div');
     buttonContainer.className = 'button-container';
@@ -237,13 +238,102 @@ function handleKeyDown(event) {
 }
 
 function handleSelectStart(event) {
+    if (event.target.closest && event.target.closest('.message-container, #word-popup')) return; // 명언·팝업 내 선택 허용
     event.preventDefault(); // 텍스트 선택 방지
 }
 
 function handleDoubleClick(event) {
+    if (event.target.closest && event.target.closest('.message-container, #word-popup')) return; // 명언 영역 더블클릭 새로고침 제외
     event.preventDefault(); // 기본 동작 방지 (텍스트 선택 방지)
     sendMessage(); // 메시지 전송 함수 호출
 }
+
+// ---- 단어 사전 팝업 (DB만 조회, miss면 조용히 무시) ----
+const WORD_STOP = new Set(("a an the this that these those my your his her its our their mine yours hers " +
+"ours theirs myself yourself himself herself itself ourselves yourselves themselves " +
+"i you he she it we they me him us them who whom whose which what whatever whoever " +
+"is am are was were be been being do does did doing done have has had having will " +
+"would shall should can could may might must ought need dare used to of in on at " +
+"by for with about into over after before between through during under above below " +
+"up down out off again further then once here there when where why how all any " +
+"both each few more most other some such no nor not only own same so than too " +
+"very and but or nor for yet as if because until while whereas though although " +
+"unless since than that whether either neither not no yes on off up down in out").split(" "));
+const wordCache = {}; // 조회 결과 메모리 캐시
+
+function decorateEnglishLine(container) {
+    // 첫 <br> 이전(영문 명언 줄)의 내용어만 span.w로 감싸기. 번역·저자는 제외
+    for (const node of Array.from(container.childNodes)) {
+        if (node.nodeName === 'BR') break;
+        if (node.nodeType !== 3) continue;
+        const frag = document.createDocumentFragment();
+        const re = /[A-Za-z]+/g;
+        let last = 0, m;
+        const prefix = node.textContent.startsWith('명언: ') ? '명언: ' : '';
+        const text = node.textContent.slice(prefix.length);
+        if (prefix) frag.appendChild(document.createTextNode(prefix));
+        while ((m = re.exec(text))) {
+            frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+            const w = m[0].toLowerCase();
+            if (WORD_STOP.has(w)) {
+                frag.appendChild(document.createTextNode(m[0]));
+            } else {
+                const s = document.createElement('span');
+                s.className = 'w';
+                s.dataset.w = w;
+                s.textContent = m[0];
+                frag.appendChild(s);
+            }
+            last = m.index + m[0].length;
+        }
+        frag.appendChild(document.createTextNode(text.slice(last)));
+        container.replaceChild(frag, node);
+    }
+}
+
+async function showWordPopup(word, anchor) {
+    let d = wordCache[word];
+    if (!d) {
+        const r = await fetch('/chat/word?w=' + encodeURIComponent(word));
+        if (!r.ok) return; // miss·제외어는 팝업 없음 (외부 호출 금지)
+        d = wordCache[word] = await r.json();
+    }
+    let p = document.getElementById('word-popup');
+    if (!p) {
+        p = document.createElement('div');
+        p.id = 'word-popup';
+        document.body.appendChild(p);
+        p.addEventListener('click', (e) => {
+            if (e.target.closest('[data-say]')) speakWord(p._word);
+            if (e.target.closest('[data-close]')) { clearTimeout(p._t); p.style.display = 'none'; }
+        });
+    }
+    p._word = word;
+    p.innerHTML = '<button class="wp-x" data-close="1" aria-label="닫기">✕</button>'
+        + '<div class="wp-head"><b class="wp-w"></b><span class="wp-ph"></span>'
+        + '<button class="wp-say" data-say="1" aria-label="발음 듣기"><i class="fas fa-volume-up"></i></button></div>'
+        + '<div class="wp-ko"></div><div class="wp-en"></div><div class="wp-empty"></div>';
+    p.querySelector('.wp-w').textContent = d.word;
+    if (d.phonetic) p.querySelector('.wp-ph').textContent = '/' + d.phonetic + '/';
+    if (d.meaning_ko) p.querySelector('.wp-ko').textContent = d.meaning_ko;
+    if (d.def_en) p.querySelector('.wp-en').textContent = d.def_en;
+    if (!d.meaning_ko && !d.def_en) p.querySelector('.wp-empty').textContent = '뜻을 찾지 못했습니다.';
+    p.style.display = 'block';
+    clearTimeout(p._t);
+    p._t = setTimeout(() => { p.style.display = 'none'; }, 10000);
+}
+
+function speakWord(word) {
+    const d = wordCache[word];
+    if (d && d.audio_url) { new Audio(d.audio_url).play(); return; } // 파일 대신 URL만 재생
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(word)); // 폴백: 브라우저 TTS
+}
+
+document.addEventListener('click', (e) => {
+    const s = e.target.closest && e.target.closest('span.w');
+    if (s) showWordPopup(s.dataset.w, s);
+});
 
 // UI 관련 설정
 function setupUIHandlers() {

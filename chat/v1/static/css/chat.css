@@ -96,6 +96,30 @@ li {
     transition: opacity 0.5s ease; /* 부드럽게 나타나고 사라짐 */
 }
 
+/* 단어 밑줄 없음 (가독성 우선, 클릭 가능 표시는 커서로) */
+.message-container { touch-action: manipulation; } /* 모바일 더블탭 확대·지연 방지 */
+.message-container span.w { cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* 탭이 시스템 선택·구글 오버레이로 안 넘어가게 */
+#word-popup {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+    width: calc(100% - 20px); max-width: 700px;
+    background: rgba(255, 255, 255, 0.97); color: black;
+    padding: 12px 16px; border-radius: 10px; display: none; z-index: 1000;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    line-height: 1.6; font-size: 15px; text-align: left;
+    max-height: 60vh; overflow-y: auto; /* 긴 영문정의가 화면을 덮지 않게 */
+}
+#word-popup .wp-head { display: flex; align-items: baseline; gap: 8px; padding-right: 30px; font-size: 17px; }
+#word-popup .wp-ph { color: #666; font-size: 14px; }
+#word-popup .wp-ko { margin-top: 6px; font-weight: bold; }
+#word-popup .wp-en { margin-top: 4px; color: #555; font-size: 13px; font-style: italic; }
+#word-popup .wp-empty { margin-top: 6px; color: #999; font-size: 13px; }
+#word-popup button { background: transparent; border: none; width: auto; cursor: pointer; }
+#word-popup .wp-say { color: #4a90e2; padding: 4px 6px; font-size: 16px; }
+#word-popup .wp-x { position: absolute; top: 6px; right: 6px; color: #888; padding: 4px 10px; font-size: 16px; }
+@media (max-width: 768px) {
+    #word-popup { left: 10px; right: 10px; bottom: 10px; transform: none; width: auto; }
+}
+
 .readme-box {
     background-color: #e7f3fe; /* 연한 파란색 배경 */
     border-left: 6px solid #2196F3; /* 파란색 왼쪽 테두리 */

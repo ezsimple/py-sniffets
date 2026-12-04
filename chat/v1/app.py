@@ -22,7 +22,7 @@ from deep_translator import GoogleTranslator
 from fastapi import APIRouter, HTTPException, Cookie, Depends
 from sqlalchemy.orm import Session
 from datetime import datetime
-from models.models import MinoLike, MinoQuote, MinoTransCache, Base as ModelsBase  # 모델 가져오기
+from models.models import MinoLike, MinoQuote, MinoTransCache, MinoWord, Base as ModelsBase  # 모델 가져오기
 from database import engine, SessionLocal, Base  # 데이터베이스 세션을 가져오는 방법
 from logger import LoggerSetup
 from pydantic import BaseModel
@@ -50,7 +50,7 @@ router = APIRouter(prefix=PREFIX)
 
 # 데이터베이스 테이블 생성
 Base.metadata.create_all(engine)  # 모든 테이블을 생성
-ModelsBase.metadata.create_all(engine, tables=[MinoTransCache.__table__])  # 번역 캐시 테이블 보장
+ModelsBase.metadata.create_all(engine, tables=[MinoTransCache.__table__, MinoWord.__table__])  # 번역 캐시·단어 테이블 보장
 
 logger.info(f"WS_SERVER : {WS_SERVER}")
 
@@ -76,20 +76,23 @@ def get_session():
 
 # MQTT 메시지 수신 콜백
 def on_message(client, userdata, message):
-    message_data = json.loads(message.payload.decode())
-    user_id = message_data.get('user_id')
-    
-    if user_id in clients:
-        asyncio.run(send_message_to_clients(message_data, user_id))
+    try:  # 콜백 예외가 MQTT 수신 스레드를 죽이면 이후 모든 배달이 멈추므로 반드시 삼킴
+        message_data = json.loads(message.payload.decode())
+        user_id = message_data.get('user_id')
+        entry = clients.get(user_id)
+        if entry is None:
+            return  # 이미 끊긴 사용자 (다중 탭 경합 포함) → 조용히 무시
+        asyncio.run(send_message_to_clients(message_data, entry['websocket']))
+    except Exception as e:
+        logger.error(f"Error in on_message: {e}")
 
 mqtt_client.on_message = on_message
 mqtt_client.connect(mqtt_broker)
 mqtt_client.loop_start()  # MQTT 클라이언트 시작
 
-async def send_message_to_clients(message_data, user_id):
-    client = clients[user_id]['websocket']
+async def send_message_to_clients(message_data, websocket):
     try:
-        await client.send_json(message_data)
+        await websocket.send_json(message_data)
     except Exception as e:
         logger.error(f"Error sending message to client: {e}")
 
@@ -281,10 +284,12 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str = Query(None)):
                 continue
     except WebSocketDisconnect:
         logger.error(f"User disconnected: {user_id}")
-        clients.pop(user_id, None)  # 다중 탭 중복 접속시 KeyError 방지
+        if clients.get(user_id, {}).get('websocket') is websocket:  # 다중 탭이면 살아있는 쪽 유지
+            clients.pop(user_id, None)
     except Exception as e:
         logger.error(f"Error in websocket handling for user {user_id}: {e}")
-        clients.pop(user_id, None)
+        if clients.get(user_id, {}).get('websocket') is websocket:
+            clients.pop(user_id, None)
 
 async def decode_user_id(user_id):
     try:
@@ -331,6 +336,18 @@ async def like_quote(request: LikeQuoteRequest, user_id: str = Cookie(None), ses
         session.commit()  # 변경 사항 커밋
 
     return {"message": "Quote liked successfully", "like_count": quote.like_count}
+
+
+@router.get("/word")
+def get_word(w: str = Query("", max_length=64), session: Session = Depends(get_session)):
+    key = (w or "").strip().lower()  # 소문자 정규화 조회
+    if not key:
+        raise HTTPException(status_code=404, detail="empty word")
+    row = session.query(MinoWord).filter(MinoWord.word == key).first()
+    if row is None or row.level == 0:  # miss·제외어 모두 404, 외부 호출 금지
+        raise HTTPException(status_code=404, detail="not found")
+    return {"word": row.word, "level": row.level, "phonetic": row.phonetic,
+            "audio_url": row.audio_url, "def_en": row.def_en, "meaning_ko": row.meaning_ko}
 
 
 app.include_router(router)  # 라우터 등록

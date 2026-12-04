@@ -54,7 +54,7 @@ def get_past_weather_count():
     """
     try:
         # 과거 날씨 데이터의 총 개수를 가져오는 API 요청을 보냅니다.
-        response = requests.get('https://a1.mkeasy.kro.kr/past-weather/api/total_count')
+        response = requests.get('https://a1.mkeasy.kro.kr/past-weather/api/total_count', timeout=3)
         response.raise_for_status()  # 응답이 실패한 경우 예외를 발생시킵니다.
         count = response.json().get('total_count', '0')  # 응답에서 총 개수를 가져옵니다.
         return '{:,}'.format(int(count))  # 숫자를 천 단위로 포맷팅하여 반환합니다.
@@ -69,7 +69,7 @@ def get_quotes_count():
     """
     try:
         # 명언 데이터의 총 개수를 가져오는 API 요청을 보냅니다.
-        response = requests.get('https://a1.mkeasy.kro.kr/quotes/total')
+        response = requests.get('https://a1.mkeasy.kro.kr/quotes/total', timeout=3)
         response.raise_for_status()  # 응답이 실패한 경우 예외를 발생시킵니다.
         count = response.json().get('count', '0')  # 응답에서 총 개수를 가져옵니다.
         return '{:,}'.format(int(count))  # 숫자를 천 단위로 포맷팅하여 반환합니다.

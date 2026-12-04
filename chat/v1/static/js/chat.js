@@ -28,7 +28,7 @@ function connectSocket() {
     socket.onerror = function(error) {
         console.error("WebSocket 오류:", error);
         clearInterval(heartbeatInterval);
-        disableQuoteButton();
+        // 여기서 버튼을 끄면 켜주는 곳이 없어 영구 회색이 됨 → onclose 재연결에 맡김
     };
 
     socket.onclose = function() {
@@ -203,6 +203,8 @@ function startHeartbeat() {
 
 // sendMessage 함수 정의
 const sendMessage = function() {
+    const btn = document.getElementById('quoteButton');
+    if (btn.disabled) return; // 카운트다운 중복 실행 방지 (키보드·더블클릭 우회 호출 차단)
     if (socket.readyState !== WebSocket.OPEN) {
         reconnectSocket();
         return;
